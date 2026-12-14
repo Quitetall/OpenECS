@@ -1,7 +1,8 @@
 {
-  "spec_version": "1.1",
+  "spec_version": "1.2",
+  "metric_version": 2,
   "codec": {
-    "name": "store",
+    "name": "gzip",
     "manifest_sha256": null
   },
   "corpus": {
@@ -10,18 +11,19 @@
   },
   "reports": [
     {
-      "spec_version": "1.1",
-      "codec": "store",
+      "spec_version": "1.2",
+      "metric_version": 2,
+      "codec": "gzip",
       "dataset": "golden-fixture",
       "n_files": 1,
       "bit_exact": true,
       "grade": "L",
-      "cr": 1.0,
+      "cr": 2.0521042084168335,
       "prd": 0.0,
       "prdn": 0.0,
       "r": 1.0,
       "snr_db": 120.0,
-      "qs": 1.0,
+      "qs": 2.0521042084168335,
       "per_band": [
         {
           "band": "sub-delta",
@@ -61,22 +63,23 @@
         }
       ],
       "throughput_mibs": 0.0,
-      "peak_bytes": 1040,
+      "peak_bytes": 2048,
       "violations": []
     },
     {
-      "spec_version": "1.1",
-      "codec": "store",
+      "spec_version": "1.2",
+      "metric_version": 2,
+      "codec": "gzip",
       "dataset": "golden-fixture",
       "n_files": 1,
       "bit_exact": true,
       "grade": "L",
-      "cr": 1.0,
+      "cr": 2.820073439412485,
       "prd": 0.0,
       "prdn": 0.0,
       "r": 1.0,
       "snr_db": 120.0,
-      "qs": 1.0,
+      "qs": 2.820073439412485,
       "per_band": [
         {
           "band": "sub-delta",
@@ -116,14 +119,14 @@
         }
       ],
       "throughput_mibs": 0.0,
-      "peak_bytes": 1172,
+      "peak_bytes": 2304,
       "violations": []
     }
   ],
   "summary": {
-    "codec": "store",
+    "codec": "gzip",
     "n_files": 2,
-    "mean_cr": 1.0,
+    "mean_cr": 2.3977961432506887,
     "mean_prd": 0.0,
     "mean_r": 1.0,
     "worst_grade": "L",

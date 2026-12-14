@@ -139,14 +139,14 @@ output_format = "ecs0"
     assert_eq!(codec.name(), "gzip-ext");
 }
 
-/// A Python store codec exercising the RAW decode path end-to-end through a
-/// subprocess: encode copies the ECS0 input to the blob; decode parses ECS0
+/// A Python deflate codec exercising the RAW decode path end-to-end through a
+/// subprocess: encode deflates the ECS0 input into the blob; decode inflates and parses ECS0
 /// and emits a channel-major int32 stream, which the adapter reshapes via
 /// the envelope-recorded shape. This drives the envelope + reshape machinery
 /// over a real subprocess, not just the unit tests.
-const STORE_RAW_PY: &str = r#"import sys, struct
+const STORE_RAW_PY: &str = r#"import sys, struct, zlib
 def read_lqs0(path):
-    b = open(path, "rb").read()
+    b = zlib.decompress(open(path, "rb").read())
     assert b[:4] == b"ECS0", "bad magic"
     (n,) = struct.unpack_from("<I", b, 4)
     pos = 8
@@ -157,7 +157,7 @@ def read_lqs0(path):
     return chans
 cmd = sys.argv[1]
 if cmd == "encode":
-    open(sys.argv[3], "wb").write(open(sys.argv[2], "rb").read())  # store
+    open(sys.argv[3], "wb").write(zlib.compress(open(sys.argv[2], "rb").read()))  # deflate
 elif cmd == "decode":
     chans = read_lqs0(sys.argv[2])
     out = bytearray()

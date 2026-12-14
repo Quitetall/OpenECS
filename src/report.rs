@@ -90,6 +90,12 @@ pub struct EcsReport {
     /// OpenECS spec version this report conforms to (e.g. "1.0"), so a report
     /// is self-identifying out of context. Stamped by the harness.
     pub spec_version: String,
+    /// Metric definition version the numbers were computed under (see
+    /// [`crate::METRIC_VERSION`]). Absent in reports written by crate <= 1.1.x,
+    /// which read back as version 1 (CR over an 8-byte-per-sample denominator).
+    /// Reports of different metric versions are never comparable.
+    #[serde(default = "legacy_metric_version")]
+    pub metric_version: u32,
     /// Codec name, e.g. "lamquant-lossless" or "gzip".
     pub codec: String,
     /// Dataset / holdout corpus identifier, e.g. "tuh-eeg-holdout".
@@ -100,7 +106,8 @@ pub struct EcsReport {
     pub bit_exact: bool,
     /// OpenECS tier code: 'L', 'C', 'M', 'A', or '\0' for below-floor.
     pub grade: char,
-    /// Aggregate (pooled) compression ratio (raw / compressed).
+    /// Aggregate (pooled) compression ratio: true source sample bytes
+    /// (`n_samples * bytes_per_sample`, 2 for EDF, 3 for BDF) / compressed bytes.
     pub cr: f64,
     /// Aggregate PRD in percent.
     pub prd: f64,
@@ -114,7 +121,7 @@ pub struct EcsReport {
     pub qs: f64,
     /// Per-band fidelity breakdown, in canonical band order.
     pub per_band: Vec<BandResult>,
-    /// Encode+decode throughput in MiB/s.
+    /// Encode+decode throughput in MiB/s of source sample bytes.
     pub throughput_mibs: f64,
     /// Peak resident memory during the run, in bytes.
     pub peak_bytes: u64,
@@ -177,7 +184,10 @@ impl EcsReport {
             "  Bit-exact    : {}\n",
             if self.bit_exact { "yes" } else { "no" }
         ));
-        s.push_str(&format!("  CR           : {:>10.2} : 1\n", self.cr));
+        s.push_str(&format!(
+            "  CR           : {:>10.2} : 1  (source sample bytes, metric v{})\n",
+            self.cr, self.metric_version
+        ));
         s.push_str(&format!("  PRD          : {:>10.3} %\n", self.prd));
         s.push_str(&format!("  PRDN         : {:>10.3} %\n", self.prdn));
         s.push_str(&format!("  R            : {:>10.4}\n", self.r));
@@ -230,6 +240,63 @@ fn grade_rank(grade: char) -> u8 {
     }
 }
 
+fn legacy_metric_version() -> u32 {
+    crate::LEGACY_METRIC_VERSION
+}
+
+/// Reports computed under different metric versions were compared.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MetricVersionMismatch {
+    /// The distinct metric versions found, ascending.
+    pub versions: Vec<u32>,
+}
+
+impl std::fmt::Display for MetricVersionMismatch {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "refusing to compare results across metric versions {:?}: CR, throughput and \
+             peak_bytes changed denominator between versions (v1 = 8-byte i64 container, \
+             v2 = true source sample bytes); regrade with OpenECS >= 1.2.0",
+            self.versions
+        )
+    }
+}
+
+impl std::error::Error for MetricVersionMismatch {}
+
+/// Check that every report was computed under one metric version.
+///
+/// Any comparison, ranking or pooling of reports must pass this first.
+pub fn check_comparable(reports: &[EcsReport]) -> Result<(), MetricVersionMismatch> {
+    let mut versions: Vec<u32> = reports.iter().map(|r| r.metric_version).collect();
+    versions.sort_unstable();
+    versions.dedup();
+    if versions.len() > 1 {
+        Err(MetricVersionMismatch { versions })
+    } else {
+        Ok(())
+    }
+}
+
+impl EcsSubmission {
+    /// Refuse to compare this submission with `other` unless both were graded
+    /// under the same metric version (the per-report versions must also agree
+    /// with the submission's own).
+    pub fn ensure_comparable(&self, other: &EcsSubmission) -> Result<(), MetricVersionMismatch> {
+        let mut versions: Vec<u32> = vec![self.metric_version, other.metric_version];
+        versions.extend(self.reports.iter().map(|r| r.metric_version));
+        versions.extend(other.reports.iter().map(|r| r.metric_version));
+        versions.sort_unstable();
+        versions.dedup();
+        if versions.len() > 1 {
+            Err(MetricVersionMismatch { versions })
+        } else {
+            Ok(())
+        }
+    }
+}
+
 /// Render the standard cross-codec comparison table.
 ///
 /// This is the standard's headline comparison output: one row per codec,
@@ -243,6 +310,9 @@ fn grade_rank(grade: char) -> u8 {
 /// The input slice is not mutated; a sorted copy of references drives the
 /// table. An empty slice yields just the header and a `(no codecs)` note.
 pub fn leaderboard(reports: &[EcsReport]) -> String {
+    if let Err(e) = check_comparable(reports) {
+        return format!("OpenECS leaderboard REFUSED\n{e}\n");
+    }
     let mut ranked: Vec<&EcsReport> = reports.iter().collect();
     ranked.sort_by(|a, b| {
         grade_rank(a.grade)
@@ -319,6 +389,11 @@ pub struct CorpusIdentity {
 pub struct EcsSubmission {
     /// OpenECS spec version this submission conforms to (e.g. "1.0").
     pub spec_version: String,
+    /// Metric definition version of every number in this submission (see
+    /// [`crate::METRIC_VERSION`]). Absent in submissions written by crate
+    /// <= 1.1.x, which read back as version 1.
+    #[serde(default = "legacy_metric_version")]
+    pub metric_version: u32,
     /// The codec under test.
     pub codec: CodecIdentity,
     /// The corpus the codec was graded on.
@@ -343,6 +418,7 @@ impl EcsSubmission {
     ) -> Self {
         Self {
             spec_version: crate::SPEC_VERSION.to_string(),
+            metric_version: crate::METRIC_VERSION,
             codec,
             corpus,
             reports,
@@ -375,6 +451,7 @@ mod tests {
     fn sample_report() -> EcsReport {
         EcsReport {
             spec_version: crate::SPEC_VERSION.to_string(),
+            metric_version: crate::METRIC_VERSION,
             codec: "lamquant-lossless".to_string(),
             dataset: "tuh-eeg-holdout".to_string(),
             n_files: 42,
@@ -402,6 +479,7 @@ mod tests {
     fn lossy_report() -> EcsReport {
         EcsReport {
             spec_version: crate::SPEC_VERSION.to_string(),
+            metric_version: crate::METRIC_VERSION,
             codec: "neural-lmq".to_string(),
             dataset: "tuh-eeg-holdout".to_string(),
             n_files: 42,

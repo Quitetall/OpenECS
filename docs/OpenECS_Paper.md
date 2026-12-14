@@ -101,11 +101,12 @@ All continuous metrics are computed on the flattened multichannel signal
 
 $$\text{PRD} = 100 \cdot \sqrt{\frac{\sum (x_i - \hat{x}_i)^2}{\sum x_i^2}}$$
 
-Pearson R is computed over the flattened pair. CR is the ratio of the raw
-serialized byte count to the compressed byte count, measured against the
-reference `Store` baseline (identity encoding to an 8-bytes-per-sample i64
-container) so that every codec's ratio is measured against the same denominator
-regardless of input format.
+Pearson R is computed over the flattened pair. CR is the ratio of the true
+source sample bytes (`n_samples` times 2 for EDF `int16`, 3 for BDF `int24`) to
+the compressed byte count, so that every codec's ratio is measured against the
+same denominator. (Versions of OpenECS up to 1.1 divided by an 8-bytes-per-sample
+`i64` container instead, which overstated CR about 4x on EDF; results carry a
+`metric_version` and are not comparable across it.)
 
 ## Codec Contract
 

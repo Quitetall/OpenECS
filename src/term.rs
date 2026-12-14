@@ -310,6 +310,7 @@ mod tests {
     fn rep() -> EcsReport {
         EcsReport {
             spec_version: "1.0".into(),
+            metric_version: crate::METRIC_VERSION,
             codec: "store".into(),
             dataset: "ecs-smoke".into(),
             n_files: 3,

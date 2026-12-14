@@ -30,7 +30,7 @@
 //! FSQ, subband leakage — all reach into model internals and have no
 //! meaning at the `Codec` byte boundary.
 
-use crate::adapter::{serialize, Codec};
+use crate::adapter::Codec;
 use crate::harness::{self, CorpusSummary};
 use crate::metrics;
 use std::time::Instant;
@@ -57,11 +57,10 @@ fn flatten_f64(signal: &[Vec<i64>]) -> Vec<f64> {
     out
 }
 
-/// Raw (uncompressed) byte size of a signal under the reference container —
-/// the denominator of the compression ratio. Mirrors `harness::raw_bytes`:
-/// the size the codec is compressing *against*.
+/// True source sample bytes of a signal (EDF `int16`) — the denominator of the
+/// compression ratio (metric version 2). Mirrors [`harness::source_bytes`].
 fn raw_bytes(signal: &[Vec<i64>]) -> u64 {
-    serialize(signal).len() as u64
+    harness::source_bytes(signal, harness::EDF_SAMPLE_BYTES)
 }
 
 // ===================================================================
@@ -415,12 +414,12 @@ mod tests {
     }
 
     #[test]
-    fn cr_distribution_store_is_near_one() {
-        // Store does not compress: every per-file CR ~= 1.0, so the whole
-        // distribution sits near 1.0.
+    fn cr_distribution_store_is_near_a_quarter() {
+        // Store writes the 8-byte-per-sample i64 container, so against the
+        // 2-byte-per-sample int16 source every per-file CR sits near 0.25.
         let files = corpus();
         let d = per_file_cr_distribution(&Store, &files);
-        assert!(d.min >= 0.8 && d.max <= 1.2, "store cr spread {:?}", d);
+        assert!(d.min >= 0.2 && d.max <= 0.26, "store cr spread {:?}", d);
     }
 
     #[test]
@@ -446,7 +445,10 @@ mod tests {
     fn throughput_reports_finite_rates() {
         let files = corpus();
         let t = throughput(&Gzip, &files);
-        let expected_raw: u64 = files.iter().map(|(s, _)| serialize(s).len() as u64).sum();
+        let expected_raw: u64 = files
+            .iter()
+            .map(|(s, _)| (s.iter().map(|c| c.len() as u64).sum::<u64>()) * 2)
+            .sum();
         assert_eq!(t.raw_bytes, expected_raw);
         assert!(t.encode_mibs.is_finite());
         assert!(t.decode_mibs.is_finite());
