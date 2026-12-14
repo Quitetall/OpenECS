@@ -36,6 +36,9 @@ sha2 = "0.10"
 # Pure-Rust data parallelism for corpus grading (host-side driver only — the
 # grading metric core stays dependency-light).
 rayon = "1"
+# Real FFT for the per-band fidelity metric (pure Rust; O(N log N) so a whole
+# flattened hour of multichannel EEG is gradable).
+realfft = "3.5"
 
 # ── Developer-experience layer (CLI / bench / report only; never pulled into
 #    the metric/grade core: metrics.rs, bands.rs, levels.rs). ──
