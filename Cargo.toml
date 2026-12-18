@@ -43,8 +43,8 @@ realfft = "3.5"
 # ── Developer-experience layer (CLI / bench / report only; never pulled into
 #    the metric/grade core: metrics.rs, bands.rs, levels.rs). ──
 clap = { version = "4", features = ["derive"] }
-indicatif = "0.17"
-console = "0.15"
+indicatif = "0.18"
+console = "0.16"
 statrs = "0.17"
 rand = "0.8"
 plotters = { version = "0.3", default-features = false, features = [

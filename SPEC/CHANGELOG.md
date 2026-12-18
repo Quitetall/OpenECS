@@ -27,6 +27,10 @@ crate carries the spec's version line. See [`OpenECS-v1.1.md`](OpenECS-v1.1.md)
   longer grades L. Tests and goldens that used `store` as the L exemplar use `gzip`.
   The demo `quantize` codec now gzips its quantized container (it previously reached
   the N tier only because its uncompressed blob scored CR ≈ 1.0 on the old basis).
+- **`indicatif` 0.17 → 0.18 and `console` 0.15 → 0.16.** 0.17 depends on the
+  unmaintained `number_prefix` (RUSTSEC-2025-0119). Used only by the `openecs` CLI
+  progress bar; neither appears in a public signature. (This was prepared as an
+  unpublished 1.1.1 and folded into 1.2.0.)
 - **Not changed, to be decided by the owner:** the tier CR floors (20 / 100 / 200 for
   C / M / A) were set against the old basis; they are untouched here.
 - **API (crate 1.2.0).** Added: `METRIC_VERSION`, `LEGACY_METRIC_VERSION`,
