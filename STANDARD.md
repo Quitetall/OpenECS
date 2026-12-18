@@ -196,11 +196,14 @@ Measured and reported; not directly gated.
   power is below 1e-30 (effectively perfect reconstruction) the result is
   **capped at 120.0 dB**. Reported, not gated.
 
-- **CR — compression ratio** — `raw_bytes / max(comp_bytes, 1)`. The
-  denominator is the codec's blob length; the numerator is the size of the
-  signal under the reference container (Section 4.2), so the ratio is
-  comparable across codecs and the `Store` baseline reports CR ≈ 1.0 by
-  construction. Across a corpus, CR is **pooled by bytes**
+- **CR — compression ratio** — `source_bytes / max(comp_bytes, 1)`. The
+  denominator is the codec's blob length; the numerator is the true size of the
+  samples at the source: `n_samples × bytes_per_sample` (2 for EDF `int16`, 3 for
+  BDF `int24`), with no header and no widening to `i64`. (Metric version 1,
+  crate <= 1.1.x, used the 8-byte-per-sample reference container and so
+  overstated CR about 4x on EDF; reports carry `metric_version` and mixed
+  versions are refused.) The `Store` baseline writes the 8-byte container, so on
+  `int16` data it reports CR ≈ 0.25 and does not grade L. Across a corpus, CR is **pooled by bytes**
   (`Σ raw / Σ comp`, via [`aggregate_cr`](src/metrics.rs)) — the correct way
   to combine ratios; a plain mean would over-weight tiny files.
 
@@ -419,7 +422,8 @@ alerting floor**.
 > hash-pinned, publicly-downloadable corpus is
 > [`bench/ECS-Bench-v1/`](bench/ECS-Bench-v1/README.md); the in-repo synthetic
 > corpus is the offline **ECS-Bench-mini** default. (CHANGELOG: `SPEC/CHANGELOG.md`
-> 1.1 — tooling only, the v1.0 wire format is unchanged.)
+> 1.1 — tooling only, the v1.0 wire format is unchanged; 1.2 — CR denominator
+> corrected to true source bytes, `metric_version` added.)
 
 ### Reference adapters
 
@@ -427,8 +431,8 @@ Three lossless reference adapters ship in the library so the suite has
 something to grade out of the box:
 
 - **`Store`** — `encode` = `serialize`, `decode` = `deserialize`. No
-  compression; the CR ≈ 1.0 baseline every other codec's ratio is measured
-  against.
+  compression, and the 8-byte-per-sample container is 4x the `int16` source, so
+  it reports CR ≈ 0.25 (below the L floor) — the expansion baseline.
 - **`Gzip`** — `serialize` then gzip-compress (pure-Rust, no system zlib).
   Bit-exact lossless.
 - **`Zstd`** — optional, compiled in only under the `zstd` Cargo feature

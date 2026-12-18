@@ -1,5 +1,5 @@
 //! `openecs` — CLI for the OpenECS universal EEG-compression benchmark
-//! (OpenECS v1.1; see `SPEC/OpenECS-v1.1.md`).
+//! (OpenECS v1.2; see `SPEC/OpenECS-v1.2.md`).
 //!
 //! Subcommands (run `openecs <cmd> --help` for each):
 //!
@@ -24,7 +24,7 @@ use std::process::ExitCode;
 use clap::{Args, Parser, Subcommand};
 use indicatif::{ProgressBar, ProgressStyle};
 
-use open_eeg_codec_standard::adapter::{deserialize, serialize, Codec, Gzip, Store};
+use open_eeg_codec_standard::adapter::{Codec, Gzip, Store};
 use open_eeg_codec_standard::corpus::{
     self, payload_digest, sha256_hex, ContentIdentity, CorpusFileEntry, CorpusManifest,
 };
@@ -52,10 +52,11 @@ impl Codec for Quantize {
             .iter()
             .map(|chan| chan.iter().map(|&s| s / self.step).collect())
             .collect();
-        serialize(&q)
+        // Gzip the quantized container so the demo really compresses.
+        Gzip.encode(&q, _fs)
     }
     fn decode(&self, blob: &[u8]) -> Vec<Vec<i64>> {
-        deserialize(blob)
+        Gzip.decode(blob)
             .into_iter()
             .map(|chan| chan.into_iter().map(|s| s * self.step).collect())
             .collect()

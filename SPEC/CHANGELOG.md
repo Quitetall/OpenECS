@@ -5,24 +5,40 @@ independently of the `open-eeg-codec-standard` crate through 0.9.x; from 1.1 the
 crate carries the spec's version line. See [`OpenECS-v1.1.md`](OpenECS-v1.1.md)
 §11 for the version/stability policy.
 
-## 1.1 — 2026-11-18 (crate 1.1.1)
+## 1.2 — 2026-12-14 (crate 1.2.0)
 
-**Spec unchanged; no threshold, metric, manifest or report field changed.** A
-crate-only patch release: `spec_version` stays `"1.1"`, the public Rust API is
-identical to 1.1.0, and the smoke corpus regenerates byte-for-byte.
+**Fixes the compression-ratio denominator. No tier threshold changed.**
 
-- **`indicatif` 0.17 → 0.18.** 0.17 depends on the unmaintained `number_prefix`
-  (RUSTSEC-2025-0119); 0.18 replaces it with `unit-prefix`. Used only by the
-  `openecs` CLI progress bar; the call sites compile unchanged.
-- **`console` 0.15 → 0.16**, the line `indicatif` 0.18 uses, so the graph carries
-  one `console`. It never appears in a public signature.
-- **Lockfile refreshed** within the declared ranges (`cargo update`), picking up
-  upstream patch releases.
-- **MSRV stays 1.85**, re-verified: `cargo +1.85.0 test --locked` passes. 1.85 is
-  also the floor the dependencies declare (`clap` 4.6, `indicatif` 0.18.6).
-- **Docs:** `cargo doc` with `-D warnings` is clean (three broken intra-doc links
-  fixed); `SPEC/levels.json` records `crate_version` 1.1.1, its `levels` payload
-  unchanged.
+- **CR was about 4x too high on EDF data.** v1.0/v1.1 divided by the size of the
+  signal under the `i64` reference container, 8 bytes per sample. EDF samples are
+  `int16` (2 bytes), BDF `int24` (3 bytes). CR is now
+  `n_samples × bytes_per_sample / compressed_bytes` with the true source width
+  (§3.3). Throughput (MiB/s) and `peak_bytes` use the same denominator. Every
+  v1.0/v1.1 CR, and every number derived from it (QS, the corpus pooled CR), must be
+  divided by `8 / bytes_per_sample` (4 for EDF) to be comparable; or, better,
+  regraded.
+- **`metric_version`.** Reports and submissions carry `metric_version` (1 = old,
+  2 = this release); a document without it is read as 1. `report::check_comparable`
+  and `EcsSubmission::ensure_comparable` refuse mixed versions, and `leaderboard`
+  prints a refusal instead of a ranking when given mixed versions. The JSON schemas
+  gain the optional field.
+- **Consequence for the reference `store` codec.** Its blob is the `i64` container, so
+  against `int16` source it is CR ≈ 0.25 and falls below the L floor (0.8): it no
+  longer grades L. Tests and goldens that used `store` as the L exemplar use `gzip`.
+  The demo `quantize` codec now gzips its quantized container (it previously reached
+  the N tier only because its uncompressed blob scored CR ≈ 1.0 on the old basis).
+- **`indicatif` 0.17 → 0.18 and `console` 0.15 → 0.16.** 0.17 depends on the
+  unmaintained `number_prefix` (RUSTSEC-2025-0119). Used only by the `openecs` CLI
+  progress bar; neither appears in a public signature. (This was prepared as an
+  unpublished 1.1.1 and folded into 1.2.0.)
+- **Not changed, to be decided by the owner:** the tier CR floors (20 / 100 / 200 for
+  C / M / A) were set against the old basis; they are untouched here.
+- **API (crate 1.2.0).** Added: `METRIC_VERSION`, `LEGACY_METRIC_VERSION`,
+  `harness::{source_bytes, run_measured_with, EDF_SAMPLE_BYTES, BDF_SAMPLE_BYTES}`,
+  `report::{check_comparable, MetricVersionMismatch}`,
+  `EcsSubmission::ensure_comparable`, and a `metric_version` field on `EcsReport`
+  and `EcsSubmission` (struct literals need it). `SPEC_VERSION` is `"1.2"`.
+  `SPEC/OpenECS-v1.2.md` is the new normative text; v1.1 stays frozen.
 
 ## 1.1 — 2026-09-05 (crate 1.1.0)
 

@@ -4,9 +4,9 @@
 //! into the canonical clinical EEG bands and measure per-band fidelity by
 //! calling the one-definition metric formulas in [`crate::metrics`].
 //!
-//! ## Method — FFT-bin masking, std-only
+//! ## Method — FFT-bin masking
 //!
-//! Band-splitting here is done by a real-input DFT, a rectangular
+//! Band-splitting here is done by a real-input FFT, a rectangular
 //! frequency-domain mask that keeps only the bins inside the band, and an
 //! inverse DFT back to the time domain. The mask is rebuilt once per band
 //! and applied to BOTH the original and the reconstruction. This is the
@@ -14,13 +14,14 @@
 //! inputs means the measured PRD / R / SNR reflect *codec* error in that
 //! band, not a filter mismatch between two differently-filtered signals.
 //!
-//! The DFT is a hand-rolled O(N^2) transform. For the short per-window EEG
-//! segments OpenECS grades this is fast enough and keeps the crate std-only
-//! (no `rustfft` / FFT dependency). If a window length ever makes O(N^2)
-//! the bottleneck, swap `rfft`/`irfft` for a power-of-two FFT behind
-//! the same signature — the masking logic above stays unchanged.
+//! The transform is a real FFT (`realfft`, any length, O(N log N)). The band
+//! metric runs over the whole flattened signal (every channel concatenated;
+//! tens of millions of samples for an hour of 23-channel EEG), where an
+//! O(N^2) DFT is infeasible. A naive DFT is kept in the tests as the
+//! reference the FFT is checked against.
 
-use std::f64::consts::PI;
+use realfft::num_complex::Complex;
+use realfft::RealFftPlanner;
 
 use crate::metrics;
 
@@ -118,6 +119,28 @@ pub fn per_band_fidelity(orig: &[f64], recon: &[f64], fs: f64) -> Vec<(String, f
     let o = &orig[..n];
     let r = &recon[..n];
 
+    // Bit-identical signals: both are filtered by the same deterministic
+    // transform, so every band signal is identical and the band error is
+    // exactly zero (r = 1, prd = 0, snr capped at 120). Skipping the FFT is
+    // value-identical to computing it (see `identical_shortcut_equals_computed`).
+    if o == r {
+        return perfect_rows();
+    }
+    per_band_fidelity_computed(o, r, fs)
+}
+
+/// The per-band table for identical signals: no error in any band.
+fn perfect_rows() -> Vec<(String, f64, f64, f64)> {
+    CLINICAL_BANDS
+        .iter()
+        .map(|(name, _, _)| (name.to_string(), 1.0, 0.0, 120.0))
+        .collect()
+}
+
+/// The full FFT computation behind [`per_band_fidelity`] (equal-length,
+/// non-degenerate inputs).
+fn per_band_fidelity_computed(o: &[f64], r: &[f64], fs: f64) -> Vec<(String, f64, f64, f64)> {
+    let n = o.len();
     // One forward DFT per signal, reused across all band masks.
     let (o_re, o_im) = rfft(o);
     let (r_re, r_im) = rfft(r);
@@ -156,58 +179,58 @@ fn band_mask(n: usize, fs: f64, lo: f64, hi: f64) -> Vec<bool> {
         .collect()
 }
 
-/// Naive real-input DFT.
+/// Real-input FFT (any length `n >= 1`, via `realfft`/`rustfft`).
 ///
 /// Returns the non-negative-frequency half-spectrum (`n/2 + 1` complex
-/// bins) as parallel real/imag vectors, matching a numpy `rfft`. O(N^2);
-/// adequate for the short per-window EEG segments OpenECS grades and keeps the
-/// crate dependency-free.
+/// bins) as parallel real/imag vectors, matching a numpy `rfft`. O(N log N).
 fn rfft(x: &[f64]) -> (Vec<f64>, Vec<f64>) {
     let n = x.len();
     let half = n / 2 + 1;
-    let mut re = vec![0.0f64; half];
-    let mut im = vec![0.0f64; half];
-    for (k, (rk, ik)) in re.iter_mut().zip(im.iter_mut()).enumerate() {
-        let w = -2.0 * PI * k as f64 / n as f64;
-        let mut sr = 0.0f64;
-        let mut si = 0.0f64;
-        for (j, &xj) in x.iter().enumerate() {
-            let ang = w * j as f64;
-            sr += xj * ang.cos();
-            si += xj * ang.sin();
-        }
-        *rk = sr;
-        *ik = si;
+    let plan = RealFftPlanner::<f64>::new().plan_fft_forward(n);
+    let mut input = x.to_vec();
+    let mut spec = plan.make_output_vec();
+    plan.process(&mut input, &mut spec)
+        .expect("rfft: buffer lengths are derived from the plan");
+    drop(input);
+    let mut re = Vec::with_capacity(half);
+    let mut im = Vec::with_capacity(half);
+    for c in &spec {
+        re.push(c.re);
+        im.push(c.im);
     }
     (re, im)
 }
 
-/// Inverse real DFT of a masked half-spectrum back to `n` real samples.
+/// Inverse real FFT of a masked half-spectrum back to `n` real samples.
 ///
 /// Reconstructs the full-length real signal from the non-negative half
 /// `(re, im)` after applying `mask` (kept bins pass, dropped bins zero).
-/// Hermitian symmetry of the negative frequencies is folded in by the
-/// `2*cos` term for the interior bins, with DC (and the Nyquist bin when
-/// `n` is even) counted once. O(N^2), mirroring [`rfft`].
+/// Hermitian symmetry of the negative frequencies is implied by the
+/// complex-to-real transform. The imaginary part of DC (and of the Nyquist
+/// bin when `n` is even) does not contribute, as in the direct sum.
+/// O(N log N), mirroring [`rfft`].
 fn irfft_masked(re: &[f64], im: &[f64], mask: &[bool], n: usize) -> Vec<f64> {
     let half = re.len();
-    let even = n % 2 == 0;
-    let mut out = vec![0.0f64; n];
-    for (j, oj) in out.iter_mut().enumerate() {
-        let mut acc = 0.0f64;
-        for k in 0..half {
-            if !mask[k] {
-                continue;
+    let plan = RealFftPlanner::<f64>::new().plan_fft_inverse(n);
+    let mut spec: Vec<Complex<f64>> = (0..half)
+        .map(|k| {
+            if mask[k] {
+                Complex::new(re[k], im[k])
+            } else {
+                Complex::new(0.0, 0.0)
             }
-            let ang = 2.0 * PI * k as f64 * j as f64 / n as f64;
-            // Bins with a distinct conjugate partner (everything except DC
-            // and, for even n, the Nyquist bin) contribute twice via
-            // Hermitian symmetry: X[k]*e + conj(X[k])*conj(e) = 2*Re(...).
-            let unique = k == 0 || (even && k == half - 1);
-            let scale = if unique { 1.0 } else { 2.0 };
-            acc += scale * (re[k] * ang.cos() - im[k] * ang.sin());
-        }
-        *oj = acc / n as f64;
+        })
+        .collect();
+    spec[0].im = 0.0;
+    if n % 2 == 0 {
+        spec[half - 1].im = 0.0;
+    }
+    let mut out = plan.make_output_vec();
+    plan.process(&mut spec, &mut out)
+        .expect("irfft: buffer lengths are derived from the plan");
+    let inv = 1.0 / n as f64;
+    for v in &mut out {
+        *v *= inv;
     }
     out
 }
@@ -215,6 +238,137 @@ fn irfft_masked(re: &[f64], im: &[f64], mask: &[bool], n: usize) -> Vec<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::f64::consts::PI;
+
+    /// Test-only reference: the original O(N^2) real DFT.
+    fn naive_rfft(x: &[f64]) -> (Vec<f64>, Vec<f64>) {
+        let n = x.len();
+        let half = n / 2 + 1;
+        let mut re = vec![0.0f64; half];
+        let mut im = vec![0.0f64; half];
+        for (k, (rk, ik)) in re.iter_mut().zip(im.iter_mut()).enumerate() {
+            let w = -2.0 * PI * k as f64 / n as f64;
+            let (mut sr, mut si) = (0.0f64, 0.0f64);
+            for (j, &xj) in x.iter().enumerate() {
+                let ang = w * j as f64;
+                sr += xj * ang.cos();
+                si += xj * ang.sin();
+            }
+            *rk = sr;
+            *ik = si;
+        }
+        (re, im)
+    }
+
+    /// Test-only reference: the original O(N^2) masked inverse DFT.
+    fn naive_irfft_masked(re: &[f64], im: &[f64], mask: &[bool], n: usize) -> Vec<f64> {
+        let half = re.len();
+        let even = n % 2 == 0;
+        let mut out = vec![0.0f64; n];
+        for (j, oj) in out.iter_mut().enumerate() {
+            let mut acc = 0.0f64;
+            for k in 0..half {
+                if !mask[k] {
+                    continue;
+                }
+                let ang = 2.0 * PI * k as f64 * j as f64 / n as f64;
+                let unique = k == 0 || (even && k == half - 1);
+                let scale = if unique { 1.0 } else { 2.0 };
+                acc += scale * (re[k] * ang.cos() - im[k] * ang.sin());
+            }
+            *oj = acc / n as f64;
+        }
+        out
+    }
+
+    /// Deterministic pseudo-random signal (xorshift), EEG-ish amplitude.
+    fn noise(n: usize, seed: u64) -> Vec<f64> {
+        let mut s = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+        (0..n)
+            .map(|_| {
+                s ^= s << 13;
+                s ^= s >> 7;
+                s ^= s << 17;
+                ((s >> 11) as f64 / (1u64 << 53) as f64 - 0.5) * 400.0
+            })
+            .collect()
+    }
+
+    #[test]
+    fn fft_matches_naive_dft_on_many_lengths() {
+        // Even, odd, prime, power-of-two and composite lengths.
+        let fs = 256.0;
+        for &n in &[
+            1usize, 2, 3, 4, 5, 7, 8, 9, 15, 16, 17, 31, 64, 100, 127, 128, 200, 255, 256, 257,
+            345, 1000, 1023, 1024, 2310,
+        ] {
+            let x = noise(n, n as u64 + 1);
+            let (nre, nim) = naive_rfft(&x);
+            let (fre, fim) = rfft(&x);
+            assert_eq!(fre.len(), nre.len(), "n={n}");
+            let scale = x.iter().map(|v| v.abs()).sum::<f64>().max(1.0);
+            for k in 0..nre.len() {
+                assert!(
+                    (fre[k] - nre[k]).abs() <= 1e-9 * scale
+                        && (fim[k] - nim[k]).abs() <= 1e-9 * scale,
+                    "rfft n={n} k={k}: ({},{}) vs ({},{})",
+                    fre[k],
+                    fim[k],
+                    nre[k],
+                    nim[k]
+                );
+            }
+            // Every clinical band mask, plus keep-all, through the inverse.
+            let mut masks: Vec<Vec<bool>> = CLINICAL_BANDS
+                .iter()
+                .map(|&(_, lo, hi)| band_mask(n, fs, lo, hi))
+                .collect();
+            masks.push(vec![true; nre.len()]);
+            for mask in &masks {
+                let a = naive_irfft_masked(&nre, &nim, mask, n);
+                let b = irfft_masked(&fre, &fim, mask, n);
+                for j in 0..n {
+                    assert!(
+                        (a[j] - b[j]).abs() <= 1e-9 * (scale / n as f64).max(1.0),
+                        "irfft n={n} j={j}: {} vs {}",
+                        a[j],
+                        b[j]
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn per_band_fidelity_matches_naive_reference() {
+        // End to end: the table built on the FFT equals one built on the
+        // naive DFT, for a lossy reconstruction at an odd length.
+        let fs = 256.0;
+        let n = 1001;
+        let x = noise(n, 7);
+        let y: Vec<f64> = x
+            .iter()
+            .zip(noise(n, 8))
+            .map(|(a, e)| (a + 0.05 * e).round())
+            .collect();
+        let got = per_band_fidelity(&x, &y, fs);
+        let (ore, oim) = naive_rfft(&x);
+        let (rre, rim) = naive_rfft(&y);
+        for (i, &(name, lo, hi)) in CLINICAL_BANDS.iter().enumerate() {
+            let mask = band_mask(n, fs, lo, hi);
+            let ob = naive_irfft_masked(&ore, &oim, &mask, n);
+            let rb = naive_irfft_masked(&rre, &rim, &mask, n);
+            let want = (
+                metrics::pearson_r(&ob, &rb),
+                metrics::prd(&ob, &rb),
+                metrics::snr_db(&ob, &rb),
+            );
+            assert_eq!(got[i].0, name);
+            assert!((got[i].1 - want.0).abs() < 1e-9, "{name} r");
+            assert!((got[i].2 - want.1).abs() < 1e-7, "{name} prd");
+            assert!((got[i].3 - want.2).abs() < 1e-7, "{name} snr");
+        }
+    }
 
     /// A composite signal with energy spread across several bands.
     fn make_signal(n: usize, fs: f64) -> Vec<f64> {
@@ -241,6 +395,22 @@ mod tests {
             assert!(prd.abs() < 1e-9, "{name}: prd={prd} expected 0");
             // snr_db caps perfect recon at 120 dB.
             assert!((snr - 120.0).abs() < 1e-9, "{name}: snr={snr} expected 120");
+        }
+    }
+
+    #[test]
+    fn identical_shortcut_equals_computed() {
+        let fs = 256.0;
+        let mut cases: Vec<Vec<f64>> = vec![vec![0.0; 300], vec![5.0; 301], vec![3.0]];
+        for &n in &[2usize, 17, 256, 1000, 4097] {
+            cases.push(noise(n, n as u64));
+            cases.push(noise(n, n as u64).iter().map(|v| v.round()).collect());
+            cases.push(make_signal(n, fs));
+        }
+        for x in &cases {
+            let computed = per_band_fidelity_computed(x, x, fs);
+            assert_eq!(computed, perfect_rows(), "n={}", x.len());
+            assert_eq!(per_band_fidelity(x, x, fs), perfect_rows());
         }
     }
 

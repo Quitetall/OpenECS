@@ -39,7 +39,23 @@
 /// Stamped onto every emitted report and submission. The tier ladder
 /// L < N < C < M < A is part of OpenECS v1.0; v1.1 adds the codec-agnostic
 /// corpus content identity (`corpus::content_digest`) and no threshold change.
-pub const SPEC_VERSION: &str = "1.1";
+pub const SPEC_VERSION: &str = "1.2";
+
+/// Version of the metric definitions a report's numbers were computed under.
+///
+/// - **1** (crate <= 1.1.x, spec <= 1.1): CR, throughput and `peak_bytes` were
+///   taken against the length of the reference `i64` container, 8 bytes per
+///   sample. On EDF (`int16`) data that overstated CR about 4x. A report with
+///   no `metric_version` field is version 1.
+/// - **2** (crate 1.2.0, spec 1.2): the denominator is the true source sample
+///   bytes: `n_samples * bytes_per_sample` (2 for EDF, 3 for BDF).
+///
+/// Numbers of different metric versions must never be ranked or compared; see
+/// [`report::check_comparable`].
+pub const METRIC_VERSION: u32 = 2;
+
+/// The metric version assumed for a report that does not carry one.
+pub const LEGACY_METRIC_VERSION: u32 = 1;
 
 /// The major component of [`SPEC_VERSION`]. A grader accepts a manifest whose
 /// major is this or older, and refuses a newer major it does not implement

@@ -6,7 +6,7 @@
 Vendor-neutral benchmark standard for EEG signal compression. Grades **any codec in any language** against a hash-pinned corpus and produces a single reproducible compliance verdict.
 
 - **Crate:** `open-eeg-codec-standard` · **library:** `open_eeg_codec_standard` · **CLI:** `openecs`
-- **Spec:** [`SPEC/OpenECS-v1.1.md`](SPEC/OpenECS-v1.1.md) (normative; v1.0 kept frozen beside it) · [`STANDARD.md`](STANDARD.md) (narrative) · JSON schemas in `SPEC/schemas/`
+- **Spec:** [`SPEC/OpenECS-v1.2.md`](SPEC/OpenECS-v1.2.md) (normative; v1.0 and v1.1 kept frozen beside it) · [`STANDARD.md`](STANDARD.md) (narrative) · JSON schemas in `SPEC/schemas/`
 - **No vendor data model:** the corpus identity is SHA-256 over a byte layout the spec fixes (§8.2); the crate has no git dependency
 
 ## Tiers
