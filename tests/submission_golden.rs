@@ -1,19 +1,19 @@
 //! Golden test: the `EcsSubmission` JSON wire format is byte-stable.
 //!
-//! A deterministic synthetic corpus graded through the `store` codec must
+//! A deterministic synthetic corpus graded through the `gzip` codec must
 //! serialize to exactly the committed golden (`tests/golden/submission_v1.json`),
 //! so a change to the submission schema is a deliberate, reviewed event.
 //!
 //! `throughput_mibs` is wall-clock-dependent, so it is normalized to 0.0
 //! before serialization (every other field — grade, CR, PRD, R, per-band,
-//! peak_bytes, identities, summary — is deterministic for `store`).
+//! peak_bytes, identities, summary — is deterministic for `gzip`).
 //!
 //! Regenerate intentionally with `ECS_REGEN_GOLDEN=1 cargo test --test
 //! submission_golden` after a reviewed schema change.
 
 use std::path::PathBuf;
 
-use open_eeg_codec_standard::adapter::Store;
+use open_eeg_codec_standard::adapter::Gzip;
 use open_eeg_codec_standard::harness;
 use open_eeg_codec_standard::report::{CodecIdentity, CorpusIdentity, EcsSubmission};
 
@@ -36,20 +36,20 @@ fn fixed_corpus() -> Vec<(Vec<Vec<i64>>, f64)> {
             })
             .collect()
     };
-    vec![(make(2, 64, 256.0), 256.0), (make(3, 48, 128.0), 128.0)]
+    vec![(make(2, 512, 256.0), 256.0), (make(3, 384, 128.0), 128.0)]
 }
 
 /// Build the normalized submission (throughput zeroed for determinism).
 fn build_submission() -> EcsSubmission {
     let files = fixed_corpus();
-    let (mut reports, summary) = harness::run_corpus(&Store, &files);
+    let (mut reports, summary) = harness::run_corpus(&Gzip, &files);
     for r in &mut reports {
         r.dataset = "golden-fixture".to_string();
         r.throughput_mibs = 0.0; // wall-clock dependent — normalized
     }
     EcsSubmission::new(
         CodecIdentity {
-            name: "store".to_string(),
+            name: "gzip".to_string(),
             manifest_sha256: None,
         },
         CorpusIdentity {

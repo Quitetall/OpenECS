@@ -12,6 +12,12 @@
       "pattern": "^[0-9]+\\.[0-9]+$",
       "description": "OpenECS spec version this submission conforms to."
     },
+    "metric_version": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 1,
+      "description": "Definition of CR / throughput / peak_bytes for every number in this submission: 1 = 8-byte i64 container denominator (OpenECS <= 1.1), 2 = true source sample bytes (>= 1.2). Absent means 1."
+    },
     "codec": {
       "type": "object",
       "additionalProperties": false,

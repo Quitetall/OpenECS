@@ -26,7 +26,7 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::adapter::{serialize, Codec};
+use crate::adapter::Codec;
 use crate::edf::{self, EdfSignal};
 use crate::harness::{self, CorpusSummary};
 use crate::report::EcsReport;
@@ -701,7 +701,7 @@ where
             } else {
                 None
             };
-            let raw = serialize(&signal.channels).len() as u64;
+            let raw = harness::source_bytes(&signal.channels, harness::EDF_SAMPLE_BYTES);
             let mut rep = harness::run_measured(codec, &signal.channels, signal.fs, repeats);
             rep.dataset = manifest.name.clone();
             let comp = if rep.cr > 0.0 {

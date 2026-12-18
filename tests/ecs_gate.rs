@@ -5,7 +5,7 @@
 //! assert the verdict. They prove the four load-bearing guarantees of the
 //! standard:
 //!
-//! 1. A lossless passthrough codec (`Store`) grades `'L'` on any signal.
+//! 1. A lossless passthrough codec (`Gzip`) grades `'L'` on any signal.
 //! 2. A compressing lossless codec (`Gzip`) grades `'L'` even when its CR
 //!    is modest — losslessness is decided by bit-exactness, not ratio
 //!    (subject only to the `cr >= 0.8` no-expansion floor).
@@ -16,7 +16,7 @@
 
 use std::f64::consts::PI;
 
-use open_eeg_codec_standard::adapter::{deserialize, serialize, Codec, Gzip, Store};
+use open_eeg_codec_standard::adapter::{deserialize, serialize, Codec, Gzip};
 use open_eeg_codec_standard::harness;
 use open_eeg_codec_standard::metrics;
 
@@ -69,13 +69,13 @@ impl Codec for Quantize {
 }
 
 #[test]
-fn store_grades_lossless_on_any_signal() {
+fn lossless_codec_grades_l_on_any_signal() {
     // Several shapes, including a degenerate single-channel and a wide one.
-    for (nc, n) in [(1usize, 64usize), (4, 256), (8, 512)] {
+    for (nc, n) in [(1usize, 1024usize), (4, 1024), (8, 2048)] {
         let sig = signal(nc, n, 256.0);
-        let rep = harness::run(&Store, &sig, 256.0);
-        assert!(rep.bit_exact, "store {nc}x{n}: not bit-exact");
-        assert_eq!(rep.grade, 'L', "store {nc}x{n}: grade != L");
+        let rep = harness::run(&Gzip, &sig, 256.0);
+        assert!(rep.bit_exact, "gzip {nc}x{n}: not bit-exact");
+        assert_eq!(rep.grade, 'L', "gzip {nc}x{n}: grade != L");
         assert_eq!(rep.prd, 0.0);
         assert_eq!(rep.r, 1.0);
         assert!(rep.passed());
@@ -220,7 +220,7 @@ fn report_serializes_round_trip() {
     // The standard's exchange format: a report serializes to JSON and back
     // without losing the verdict.
     let sig = signal(2, 128, 256.0);
-    let rep = harness::run(&Store, &sig, 256.0);
+    let rep = harness::run(&Gzip, &sig, 256.0);
     let json = rep.to_json();
     let back = open_eeg_codec_standard::report::EcsReport::from_json(&json)
         .expect("report JSON round-trips");

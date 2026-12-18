@@ -23,7 +23,7 @@
 
 use std::time::Instant;
 
-use crate::adapter::{serialize, Codec};
+use crate::adapter::Codec;
 use crate::bands;
 use crate::levels::{self, ComplianceResult};
 use crate::metrics;
@@ -57,15 +57,27 @@ fn flatten_f64(signal: &[Vec<i64>]) -> Vec<f64> {
     out
 }
 
-/// Raw (uncompressed) byte size of a signal under the reference container.
+/// Bytes per sample of the source format the harness grades by default.
 ///
-/// This is the denominator of the compression ratio: the size the codec
-/// is compressing *against*. Using the reference [`serialize`] length
-/// rather than a bare `samples * 8` keeps the CR comparable across the
-/// reference adapters (Store's blob *is* the serialization, so Store
-/// reports CR ≈ 1.0 by construction).
-fn raw_bytes(signal: &[Vec<i64>]) -> u64 {
-    serialize(signal).len() as u64
+/// The corpus reader ([`crate::edf::read_edf`]) reads EDF, whose samples are
+/// little-endian `int16`, so a signal that came from it occupied 2 bytes per
+/// sample at the source. A BDF source is 3 (`int24`). Callers that know a
+/// different stated bit depth pass it to [`run_measured_with`].
+pub const EDF_SAMPLE_BYTES: u64 = 2;
+
+/// Bytes per sample of a BDF (BioSemi, `int24`) source.
+pub const BDF_SAMPLE_BYTES: u64 = 3;
+
+/// True sample bytes of a signal at its source: `n_samples * bytes_per_sample`.
+///
+/// This is the denominator of the compression ratio (metric version 2): the
+/// size of the samples as the recording stored them, with no container header
+/// and no widening to `i64`. Metric version 1 divided by the length of the
+/// reference `i64` container (8 bytes per sample), which inflated every CR on
+/// 16-bit data by about 4x.
+pub fn source_bytes(signal: &[Vec<i64>], bytes_per_sample: u64) -> u64 {
+    let n: u64 = signal.iter().map(|c| c.len() as u64).sum();
+    n * bytes_per_sample
 }
 
 /// Run the full OpenECS compliance suite for `codec` on a single signal.
@@ -75,7 +87,7 @@ fn raw_bytes(signal: &[Vec<i64>]) -> u64 {
 /// metrics, per-band breakdown, and measured resource cost.
 ///
 /// Throughput is the combined encode+decode rate in MiB/s, computed from
-/// the raw (uncompressed) byte size and the wall-clock time of one
+/// the source sample bytes and the wall-clock time of one
 /// encode+decode round trip. `peak_bytes` is the larger of the raw and
 /// compressed buffers — a conservative proxy for the working set, since a
 /// streaming codec holds at least the bigger of its input and output.
@@ -102,7 +114,21 @@ fn median(xs: &mut [f64]) -> f64 {
 /// so the MiB/s figure is stable enough to cite. `repeats <= 1` is the
 /// single-shot path [`run`] uses — no warm-up, identical cost to before.
 pub fn run_measured(codec: &dyn Codec, signal: &[Vec<i64>], fs: f64, repeats: usize) -> EcsReport {
-    let raw = raw_bytes(signal);
+    run_measured_with(codec, signal, fs, repeats, EDF_SAMPLE_BYTES)
+}
+
+/// [`run_measured`] with an explicit source width: `bytes_per_sample` is 2 for
+/// EDF, 3 for BDF, or the stated bit depth of the stream rounded up to bytes.
+/// CR, throughput and `peak_bytes` are all taken against
+/// [`source_bytes`]` (signal, bytes_per_sample)`.
+pub fn run_measured_with(
+    codec: &dyn Codec,
+    signal: &[Vec<i64>],
+    fs: f64,
+    repeats: usize,
+    bytes_per_sample: u64,
+) -> EcsReport {
+    let raw = source_bytes(signal, bytes_per_sample);
     let reps = repeats.max(1);
 
     // Warm up only when averaging — keeps the default single-shot path cheap
@@ -161,6 +187,7 @@ pub fn run_measured(codec: &dyn Codec, signal: &[Vec<i64>], fs: f64, repeats: us
         debug_assert_eq!(result.grade, 'L', "exact + cr>=0.8 must grade L");
         return EcsReport {
             spec_version: crate::SPEC_VERSION.to_string(),
+            metric_version: crate::METRIC_VERSION,
             codec: codec.name().to_string(),
             dataset: "(single-signal)".to_string(),
             n_files: 1,
@@ -203,6 +230,7 @@ pub fn run_measured(codec: &dyn Codec, signal: &[Vec<i64>], fs: f64, repeats: us
 
     EcsReport {
         spec_version: crate::SPEC_VERSION.to_string(),
+        metric_version: crate::METRIC_VERSION,
         codec: codec.name().to_string(),
         dataset: "(single-signal)".to_string(),
         n_files: 1,
@@ -281,14 +309,14 @@ pub fn run_corpus(
     codec: &dyn Codec,
     files: &[(Vec<Vec<i64>>, f64)],
 ) -> (Vec<EcsReport>, CorpusSummary) {
-    // Pool CR by bytes: reconstruct (raw, comp) per file from raw_bytes and
+    // Pool CR by bytes: reconstruct (raw, comp) per file from source_bytes and
     // the report's cr. raw is exact; comp = raw / cr (cr is never 0 here
     // because compression_ratio clamps the divisor to >= 1).
     let per_file: Vec<(EcsReport, u64, u64)> = files
         .iter()
         .map(|(signal, fs)| {
             let rep = run(codec, signal, *fs);
-            let raw = raw_bytes(signal);
+            let raw = source_bytes(signal, EDF_SAMPLE_BYTES);
             let comp = if rep.cr > 0.0 {
                 (raw as f64 / rep.cr).round() as u64
             } else {
@@ -373,15 +401,14 @@ mod tests {
     }
 
     #[test]
-    fn store_is_lossless_grade_l() {
+    fn gzip_is_lossless_grade_l_with_source_cr() {
         let sig = fixture();
-        let rep = run(&Store, &sig, 256.0);
-        assert!(rep.bit_exact, "store must be bit-exact");
+        let rep = run(&Gzip, &sig, 256.0);
+        assert!(rep.bit_exact, "gzip must be bit-exact");
         assert_eq!(rep.grade, 'L');
         assert_eq!(rep.prd, 0.0);
         assert_eq!(rep.r, 1.0);
-        // Store's blob is the serialization itself: cr ≈ 1.0 (>= 0.8 floor).
-        assert!(rep.cr >= 0.8, "store cr {} below L floor", rep.cr);
+        assert!(rep.cr >= 0.8, "gzip cr {} below L floor", rep.cr);
         assert_eq!(rep.per_band.len(), bands::CLINICAL_BANDS.len());
         assert!(rep.throughput_mibs.is_finite());
     }
@@ -397,7 +424,7 @@ mod tests {
     #[test]
     fn run_corpus_aggregates() {
         let files = vec![(fixture(), 256.0), (fixture(), 256.0)];
-        let (reports, summary) = run_corpus(&Store, &files);
+        let (reports, summary) = run_corpus(&Gzip, &files);
         assert_eq!(reports.len(), 2);
         assert_eq!(summary.n_files, 2);
         assert_eq!(summary.worst_grade, 'L');

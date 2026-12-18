@@ -214,13 +214,19 @@ code{background:#f0f0f3;border-radius:4px;padding:1px 5px}
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::adapter::Store;
+    use crate::adapter::Gzip;
     use crate::harness;
     use crate::report::{CodecIdentity, CorpusIdentity};
 
     fn submission(name: &str) -> EcsSubmission {
-        let sig = vec![vec![0i64, 1, 2, 3, 100, -100], vec![5, 6, 7, 8, 9, 10]];
-        let (reports, summary) = harness::run_corpus(&Store, &[(sig, 256.0)]);
+        let sig: Vec<Vec<i64>> = (0..2)
+            .map(|c| {
+                (0..2048)
+                    .map(|i| ((i * 7 + c * 13) % 200) as i64 - 100)
+                    .collect()
+            })
+            .collect();
+        let (reports, summary) = harness::run_corpus(&Gzip, &[(sig, 256.0)]);
         EcsSubmission::new(
             CodecIdentity {
                 name: name.into(),

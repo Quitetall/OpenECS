@@ -16,6 +16,12 @@
       "description": "OpenECS spec version this report conforms to, e.g. \"1.0\".",
       "pattern": "^[0-9]+\\.[0-9]+$"
     },
+    "metric_version": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 1,
+      "description": "Definition of CR / throughput / peak_bytes: 1 = 8-byte i64 container denominator (OpenECS <= 1.1), 2 = true source sample bytes (>= 1.2). Absent means 1. Reports of different versions are not comparable."
+    },
     "codec": { "type": "string", "description": "Codec name / report identifier." },
     "dataset": { "type": "string", "description": "Corpus / holdout identifier." },
     "n_files": { "type": "integer", "minimum": 0 },
@@ -26,7 +32,7 @@
       "maxLength": 1,
       "description": "Single-char tier code: 'L', 'C', 'M', or 'A'. The below-floor sentinel is the Rust char '\\0', which serde serializes as the one-char JSON string \"\\u0000\"."
     },
-    "cr": { "type": "number", "description": "Pooled compression ratio raw/comp." },
+    "cr": { "type": "number", "description": "Pooled compression ratio: source sample bytes (n_samples x bytes_per_sample, 2 for EDF, 3 for BDF; metric_version >= 2) / compressed bytes." },
     "prd": { "type": "number", "minimum": 0 },
     "prdn": { "type": "number", "minimum": 0 },
     "r": { "type": "number" },

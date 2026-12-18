@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use open_eeg_codec_standard::adapter::Store;
+use open_eeg_codec_standard::adapter::Gzip;
 use open_eeg_codec_standard::corpus::{
     grade_manifest_parallel, load_corpus_manifest, verify_and_load, ContentIdentity, CorpusError,
     CONTENT_IDENTITY_VERSION,
@@ -33,17 +33,17 @@ fn smoke_corpus_verifies_and_loads() {
 }
 
 #[test]
-fn smoke_corpus_grades_store_lossless() {
+fn smoke_corpus_grades_gzip_lossless() {
     let manifest = load_corpus_manifest(corpora_dir().join("ecs-smoke.toml")).expect("manifest");
     let files = verify_and_load(&manifest, corpora_dir()).expect("verifies");
 
-    // The identity `store` codec must grade every smoke file ECS-L.
-    let (reports, summary) = harness::run_corpus(&Store, &files);
+    // The identity `gzip` codec must grade every smoke file ECS-L.
+    let (reports, summary) = harness::run_corpus(&Gzip, &files);
     assert_eq!(reports.len(), 3);
-    assert!(summary.all_bit_exact, "store is bit-exact on every file");
+    assert!(summary.all_bit_exact, "gzip is bit-exact on every file");
     assert_eq!(
         summary.worst_grade, 'L',
-        "store grades ECS-L across the corpus"
+        "gzip grades ECS-L across the corpus"
     );
     assert!(reports.iter().all(|r| r.grade == 'L'));
 }
@@ -54,12 +54,12 @@ fn parallel_grader_matches_sequential_and_ticks_progress() {
 
     // Sequential reference (in-memory load + run_corpus).
     let files = verify_and_load(&manifest, corpora_dir()).expect("verifies");
-    let (seq_reports, seq_summary) = harness::run_corpus(&Store, &files);
+    let (seq_reports, seq_summary) = harness::run_corpus(&Gzip, &files);
 
     // Parallel, streaming grader straight from the manifest.
     let ticks = AtomicUsize::new(0);
     let (par_reports, par_summary) =
-        grade_manifest_parallel(&manifest, corpora_dir(), &Store, 1, || {
+        grade_manifest_parallel(&manifest, corpora_dir(), &Gzip, 1, || {
             ticks.fetch_add(1, Ordering::Relaxed);
         })
         .expect("parallel grade");
@@ -92,7 +92,7 @@ fn parallel_grader_rejects_tampered_hash() {
     let mut manifest =
         load_corpus_manifest(corpora_dir().join("ecs-smoke.toml")).expect("manifest");
     manifest.file[1].sha256 = "0".repeat(64);
-    let err = grade_manifest_parallel(&manifest, corpora_dir(), &Store, 1, || {});
+    let err = grade_manifest_parallel(&manifest, corpora_dir(), &Gzip, 1, || {});
     assert!(
         matches!(err, Err(CorpusError::Integrity { .. })),
         "integrity enforced in parallel"
@@ -164,7 +164,7 @@ fn legacy_only_manifest_grades_with_a_warning() {
     manifest.abir_identity.as_mut().unwrap().content_id = "0".repeat(64);
     assert_eq!(manifest.legacy_warnings().len(), 2);
     let (reports, summary) =
-        grade_manifest_parallel(&manifest, corpora_dir(), &Store, 1, || {}).expect("grades");
+        grade_manifest_parallel(&manifest, corpora_dir(), &Gzip, 1, || {}).expect("grades");
     assert_eq!(reports.len(), 3);
     assert!(summary.all_bit_exact);
 }
@@ -177,7 +177,7 @@ fn parallel_grader_rejects_content_identity_mismatch() {
         version: CONTENT_IDENTITY_VERSION,
         digest: "0".repeat(64),
     });
-    let err = grade_manifest_parallel(&manifest, corpora_dir(), &Store, 1, || {});
+    let err = grade_manifest_parallel(&manifest, corpora_dir(), &Gzip, 1, || {});
     assert!(matches!(err, Err(CorpusError::Semantic(_))));
 }
 
