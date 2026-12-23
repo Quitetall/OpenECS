@@ -40,7 +40,7 @@ struct TierContract {
 /// authoritative shared thresholds; the Rust table must equal them.
 const SPEC_TIERS: &[TierContract] = &[
     // 'N': Near-Lossless — max_prd=5.0, min_r=0.99,
-    // max_snr_loss=2.0, min_cr=1.0, no per-band requirements.
+    // max_snr_loss=2.0, min_cr=1.0, per-band floors identical to C.
     TierContract {
         code: 'N',
         name: "Near-Lossless",
@@ -48,7 +48,15 @@ const SPEC_TIERS: &[TierContract] = &[
         min_r: 0.99,
         max_snr_loss: 2.0,
         min_cr: 1.0,
-        bands: &[],
+        // N carries C's per-band floors (OpenECS v2.0): global PRD is
+        // energy-weighted, so it does not imply the band floors.
+        bands: &[
+            ("delta", (0.5, 4.0, 5.0, 0.98)),
+            ("theta", (4.0, 8.0, 7.0, 0.97)),
+            ("alpha", (8.0, 13.0, 8.0, 0.96)),
+            ("beta", (13.0, 30.0, 12.0, 0.93)),
+            ("gamma", (30.0, 50.0, 20.0, 0.85)),
+        ],
     },
     // 'C': Clinical — max_prd=9.0, min_r=0.95, max_snr_loss=3.0, min_cr=20.0
     TierContract {

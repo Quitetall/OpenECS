@@ -65,7 +65,7 @@ fidelity floors. The grade is the **highest tier the codec fully satisfies**
 | Tier | Name | Global gate | Per-band reqs | Meaning |
 |------|------|-------------|---------------|---------|
 | **L** | Lossless | PRD **exactly 0** on the integer sample domain **AND** CR ≥ **0.8** | none | Bit-exact reconstruction. The only honest lossless claim. |
-| **N** | Near-Lossless | R ≥ **0.99**, PRD ≤ **5.0 %**, CR ≥ **1.0** | none | Small-error, shape-preserved, not bit-exact. The strongest non-lossless tier. |
+| **N** | Near-Lossless | R ≥ **0.99**, PRD ≤ **5.0 %**, CR ≥ **1.0** | δ θ α β γ (same floors as C, below) | Small-error, shape-preserved, not bit-exact. The strongest non-lossless tier. Carries C's per-band floors because global PRD is energy-weighted: 50 % gamma PRD on ~1 % of the energy adds only 0.25 % error energy, i.e. exactly 5 % global PRD. |
 | **C** | Clinical | R ≥ **0.95**, PRD ≤ **9.0 %**, CR ≥ **20.0** | δ θ α β γ (below) | Distortion small enough for clinical read. |
 | **M** | Monitoring | R ≥ **0.85**, PRD ≤ **20.0 %**, CR ≥ **100.0** | δ θ α β γ (below) | Usable for continuous monitoring. |
 | **A** | Alerting | R ≥ **0.70**, PRD ≤ **40.0 %**, CR ≥ **200.0** | δ θ α β γ (below) | Coarse, but events still detectable. |
@@ -110,6 +110,11 @@ The values below are verbatim from [`src/levels.rs`](src/levels.rs).
 The `freq_range` column is documentary (it is *not* what the gate consults —
 the gate uses only `max_prd` and `min_r`); the actual band split is performed
 by [`src/bands.rs`](src/bands.rs) (Section 3.4).
+
+**N — Near-Lossless** carries exactly the **C — Clinical** table below (OpenECS
+v2.0). N passes only if its global gate and every one of those band floors pass;
+the band floors are not implied by a 5 % global PRD, because PRD is
+energy-weighted and a low-energy band can fail while the global figure stays low.
 
 **C — Clinical**
 
@@ -423,7 +428,7 @@ alerting floor**.
 > [`bench/ECS-Bench-v1/`](bench/ECS-Bench-v1/README.md); the in-repo synthetic
 > corpus is the offline **ECS-Bench-mini** default. (CHANGELOG: `SPEC/CHANGELOG.md`
 > 1.1 — tooling only, the v1.0 wire format is unchanged; 1.2 — CR denominator
-> corrected to true source bytes, `metric_version` added.)
+> corrected to true source bytes, `metric_version` added; 2.0 — tier N carries C's per-band floors, `metric_version` 3.)
 
 ### Reference adapters
 

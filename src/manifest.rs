@@ -221,11 +221,11 @@ mod tests {
         let p = dir.join("c.toml");
         std::fs::write(
             &p,
-            "spec_version = \"2.0\"\n[codec]\nname = \"x\"\ncmd = \"python3\"\ndeclared_lossless = true\n",
+            "spec_version = \"3.0\"\n[codec]\nname = \"x\"\ncmd = \"python3\"\ndeclared_lossless = true\n",
         )
         .expect("write");
         match load_codec_manifest(&p) {
-            Err(ManifestError::UnsupportedVersion(v)) => assert_eq!(v, "2.0"),
+            Err(ManifestError::UnsupportedVersion(v)) => assert_eq!(v, "3.0"),
             other => panic!("expected UnsupportedVersion, got {other:?}"),
         }
     }

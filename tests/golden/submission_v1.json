@@ -1,6 +1,6 @@
 {
-  "spec_version": "1.2",
-  "metric_version": 2,
+  "spec_version": "2.0",
+  "metric_version": 3,
   "codec": {
     "name": "gzip",
     "manifest_sha256": null
@@ -11,8 +11,8 @@
   },
   "reports": [
     {
-      "spec_version": "1.2",
-      "metric_version": 2,
+      "spec_version": "2.0",
+      "metric_version": 3,
       "codec": "gzip",
       "dataset": "golden-fixture",
       "n_files": 1,
@@ -67,8 +67,8 @@
       "violations": []
     },
     {
-      "spec_version": "1.2",
-      "metric_version": 2,
+      "spec_version": "2.0",
+      "metric_version": 3,
       "codec": "gzip",
       "dataset": "golden-fixture",
       "n_files": 1,
