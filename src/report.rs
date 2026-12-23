@@ -257,7 +257,7 @@ impl std::fmt::Display for MetricVersionMismatch {
             f,
             "refusing to compare results across metric versions {:?}: CR, throughput and \
              peak_bytes changed denominator between versions (v1 = 8-byte i64 container, \
-             v2 = true source sample bytes); regrade with OpenECS >= 1.2.0",
+             v2 = true source sample bytes, v3 = tier N carries tier C's per-band floors); regrade with OpenECS >= 2.0.0",
             self.versions
         )
     }

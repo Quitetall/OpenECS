@@ -81,6 +81,34 @@ impl ComplianceResult {
     }
 }
 
+/// The per-band floors of tier C (Clinical). Tier N inherits them unchanged
+/// (see [`levels`]), so both tiers are built from this one function and cannot
+/// drift apart.
+fn clinical_band_floors() -> BTreeMap<String, BandRequirement> {
+    let mut bands = BTreeMap::new();
+    bands.insert(
+        "delta".to_string(),
+        BandRequirement::new(0.5, 4.0, 5.0, 0.98),
+    );
+    bands.insert(
+        "theta".to_string(),
+        BandRequirement::new(4.0, 8.0, 7.0, 0.97),
+    );
+    bands.insert(
+        "alpha".to_string(),
+        BandRequirement::new(8.0, 13.0, 8.0, 0.96),
+    );
+    bands.insert(
+        "beta".to_string(),
+        BandRequirement::new(13.0, 30.0, 12.0, 0.93),
+    );
+    bands.insert(
+        "gamma".to_string(),
+        BandRequirement::new(30.0, 50.0, 20.0, 0.85),
+    );
+    bands
+}
+
 /// Build the canonical OpenECS tier table.
 ///
 /// Returned in strictness order L, C, M, A. Thresholds and band tables
@@ -104,9 +132,16 @@ pub fn levels() -> Vec<EcsLevel> {
 
     // ── N : Near-Lossless ───────────────────────────────────────────
     // Not bit-exact, but distortion is small and the shape is essentially
-    // preserved: global PRD ≤ 5 %, R ≥ 0.99, and no expansion. No per-band
-    // requirements (a ≤5 % global PRD is already inside every clinical band
-    // floor). The strongest non-lossless tier. (OpenECS v2.0.)
+    // preserved: global PRD ≤ 5 %, R ≥ 0.99, and no expansion. The strongest
+    // non-lossless tier.
+    //
+    // N carries tier C's per-band floors. Global PRD is energy-weighted, so a
+    // low-energy band can fail badly while the global figure stays within 5 %:
+    // gamma holds about 1 % of the energy, and a 50 % gamma PRD adds only
+    // 0.5² × 0.01 = 0.25 % error energy, which is exactly 5 % global PRD. A
+    // ≤ 5 % global PRD therefore does NOT imply every clinical band floor, and
+    // without these floors a codec could grade N while failing C (a tier
+    // inversion). (Added in OpenECS v2.0.)
     out.push(EcsLevel {
         name: "Near-Lossless".to_string(),
         level: 'N',
@@ -114,32 +149,12 @@ pub fn levels() -> Vec<EcsLevel> {
         min_r: 0.99,
         max_snr_loss: 2.0,
         min_cr: 1.0,
-        band_fidelity: BTreeMap::new(),
+        band_fidelity: clinical_band_floors(),
     });
 
     // ── C : Clinical ────────────────────────────────────────────────
     {
-        let mut bands = BTreeMap::new();
-        bands.insert(
-            "delta".to_string(),
-            BandRequirement::new(0.5, 4.0, 5.0, 0.98),
-        );
-        bands.insert(
-            "theta".to_string(),
-            BandRequirement::new(4.0, 8.0, 7.0, 0.97),
-        );
-        bands.insert(
-            "alpha".to_string(),
-            BandRequirement::new(8.0, 13.0, 8.0, 0.96),
-        );
-        bands.insert(
-            "beta".to_string(),
-            BandRequirement::new(13.0, 30.0, 12.0, 0.93),
-        );
-        bands.insert(
-            "gamma".to_string(),
-            BandRequirement::new(30.0, 50.0, 20.0, 0.85),
-        );
+        let bands = clinical_band_floors();
         out.push(EcsLevel {
             name: "Clinical".to_string(),
             level: 'C',
@@ -285,8 +300,8 @@ fn check_lossy(
 ///    and CR thresholds are met AND every measured band meets its
 ///    per-band R and PRD floors. The highest fully-passing tier wins.
 ///    `N` (Near-Lossless) is the strictest lossy tier — small distortion
-///    (R ≥ 0.99, PRD ≤ 5.0 %) without bit-exactness — and carries no
-///    per-band requirements.
+///    (R ≥ 0.99, PRD ≤ 5.0 %) without bit-exactness — and carries the same
+///    per-band floors as `C`, so a codec cannot grade N while failing C.
 /// 3. **Below floor.** If no tier passes, grade is the `'\0'` sentinel.
 ///
 /// `per_band` is a slice of `(band_name, band_r, band_prd)` triples.
@@ -361,20 +376,20 @@ mod tests {
         assert_eq!(t[2].level, 'C');
         assert_eq!(t[3].level, 'M');
         assert_eq!(t[4].level, 'A');
-        // L tier carries the vendor-neutral CR floor; N has no per-band reqs.
+        // L tier carries the vendor-neutral CR floor; N carries C's band floors.
         assert_eq!(t[0].min_cr, 0.8);
         assert!(t[0].band_fidelity.is_empty());
         assert_eq!(t[1].max_prd, 5.0);
         assert_eq!(t[1].min_r, 0.99);
         assert_eq!(t[1].min_cr, 1.0);
-        assert!(t[1].band_fidelity.is_empty());
+        assert_eq!(t[1].band_fidelity, t[2].band_fidelity);
     }
 
     #[test]
     fn near_lossless_tier() {
         // Small distortion (PRD <= 5, R >= 0.99), compresses -> N (not L: not
         // exact; the strongest non-lossless tier).
-        let res = grade(0.995, 3.0, 2.0, 0.0, &[]);
+        let res = grade(0.995, 3.0, 2.0, 0.0, &good_clinical_bands());
         assert_eq!(res.grade, 'N');
         assert!(res.violations.is_empty());
 
@@ -388,6 +403,54 @@ mod tests {
         // fails C/M/A on their CR floors too) -> below floor.
         let res = grade(0.9999, 0.1, 0.9, 0.0, &[]);
         assert_ne!(res.grade, 'N');
+    }
+
+    /// Regression: tier N once had no per-band floors, on the claim that a
+    /// <= 5 % global PRD sits inside every band floor. It does not: gamma holds
+    /// ~1 % of the energy, so 50 % gamma PRD adds only 0.5^2 * 0.01 = 0.25 % error
+    /// energy, i.e. exactly 5 % global PRD. Such a codec passed N's global gate
+    /// while failing C's gamma floor (a tier inversion).
+    #[test]
+    fn near_lossless_requires_clinical_band_floors() {
+        // Global metrics pass N (R >= 0.99, PRD <= 5, CR >= 20); gamma fails.
+        let mut bands = good_clinical_bands();
+        bands[4] = ("gamma".to_string(), 0.60, 50.0);
+
+        // N's own gate names the failing band, on both R and PRD.
+        let n = level_by_char('N').unwrap();
+        let v = check_lossy(&n, 0.995, 5.0, 20.0, &bands);
+        assert!(v.iter().any(|s| s.starts_with("gamma PRD")), "{v:?}");
+        assert!(v.iter().any(|s| s.starts_with("gamma R")), "{v:?}");
+
+        // And so does the same bands against C: N and C reject it together.
+        let c = level_by_char('C').unwrap();
+        assert!(!check_lossy(&c, 0.995, 5.0, 20.0, &bands).is_empty());
+
+        // The grade is not N (nor C, nor M: gamma PRD 50 > 40). With CR 250 it
+        // lands on A, and the climb-a-tier to-do list names the gamma band.
+        let res = grade(0.995, 5.0, 250.0, 0.0, &bands);
+        assert_ne!(res.grade, 'N');
+        assert_eq!(res.grade, 'A');
+        assert!(
+            res.violations.iter().any(|s| s.starts_with("gamma PRD")),
+            "{:?}",
+            res.violations
+        );
+
+        // With CR only 20 nothing lossy at or below C accepts it; still not N.
+        let res = grade(0.995, 5.0, 20.0, 0.0, &bands);
+        assert_ne!(res.grade, 'N');
+        assert_ne!(res.grade, 'C');
+    }
+
+    /// N implies C's band floors: any band set that grades N also passes C's
+    /// per-band checks.
+    #[test]
+    fn near_lossless_band_floors_equal_clinical() {
+        assert_eq!(
+            level_by_char('N').unwrap().band_fidelity,
+            level_by_char('C').unwrap().band_fidelity
+        );
     }
 
     #[test]

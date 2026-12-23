@@ -240,3 +240,37 @@ fn corpus_run_rolls_up() {
     assert!(summary.all_bit_exact);
     assert_eq!(summary.worst_grade, 'L');
 }
+
+/// Regression for the tier inversion: N once had no per-band floors, so a codec
+/// whose gamma band was destroyed could still grade N (global PRD is
+/// energy-weighted; 50 % gamma PRD on ~1 % of the energy is only 5 % global PRD).
+/// Metrics here pass N's global gate (R >= 0.99, PRD <= 5, CR >= 20) but fail C's
+/// gamma floor (PRD <= 20, R >= 0.85).
+#[test]
+fn n_requires_the_clinical_band_floors() {
+    use open_eeg_codec_standard::levels::grade;
+    let bands = vec![
+        ("delta".to_string(), 0.99, 3.0),
+        ("theta".to_string(), 0.98, 4.0),
+        ("alpha".to_string(), 0.97, 5.0),
+        ("beta".to_string(), 0.95, 8.0),
+        ("gamma".to_string(), 0.90, 50.0),
+    ];
+    let res = grade(0.995, 5.0, 20.0, 0.0, &bands);
+    assert_ne!(res.grade, 'N', "gamma PRD 50 must not grade N");
+
+    // The climb-a-tier to-do list names the failing band: at CR 250 the codec
+    // grades A and the violations are those of the tier above it.
+    let res = grade(0.995, 5.0, 250.0, 0.0, &bands);
+    assert_ne!(res.grade, 'N');
+    assert!(
+        res.violations.iter().any(|v| v.starts_with("gamma PRD")),
+        "violations must name gamma: {:?}",
+        res.violations
+    );
+
+    // The same metrics with gamma inside the floors do grade N.
+    let mut ok = bands;
+    ok[4] = ("gamma".to_string(), 0.90, 12.0);
+    assert_eq!(grade(0.995, 3.0, 20.0, 0.0, &ok).grade, 'N');
+}

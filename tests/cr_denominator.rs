@@ -134,7 +134,15 @@ fn mixed_metric_versions_are_refused() {
     let old = report_with(LEGACY_METRIC_VERSION);
     assert!(check_comparable(&[new.clone(), new.clone()]).is_ok());
     let err = check_comparable(&[new.clone(), old.clone()]).unwrap_err();
-    assert_eq!(err.versions, vec![1, 2]);
+    assert_eq!(err.versions, vec![1, METRIC_VERSION]);
+    // v2 (old N, no band floors) against the current version is refused too.
+    let v2 = report_with(2);
+    assert_eq!(
+        check_comparable(&[report_with(METRIC_VERSION), v2])
+            .unwrap_err()
+            .versions,
+        vec![2, METRIC_VERSION]
+    );
     let board = leaderboard(&[new, old]);
     assert!(board.contains("REFUSED"), "{board}");
     assert!(
@@ -163,6 +171,7 @@ fn submissions_of_different_versions_are_not_comparable() {
         s.metric_version = version;
         s
     };
-    assert!(mk(2).ensure_comparable(&mk(2)).is_ok());
-    assert!(mk(2).ensure_comparable(&mk(1)).is_err());
+    assert!(mk(3).ensure_comparable(&mk(3)).is_ok());
+    assert!(mk(3).ensure_comparable(&mk(1)).is_err());
+    assert!(mk(3).ensure_comparable(&mk(2)).is_err());
 }

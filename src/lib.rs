@@ -38,8 +38,9 @@
 /// The OpenECS specification version this crate implements (see `SPEC/`).
 /// Stamped onto every emitted report and submission. The tier ladder
 /// L < N < C < M < A is part of OpenECS v1.0; v1.1 adds the codec-agnostic
-/// corpus content identity (`corpus::content_digest`) and no threshold change.
-pub const SPEC_VERSION: &str = "1.2";
+/// corpus content identity (`corpus::content_digest`) and no threshold change;
+/// v2.0 gives tier N tier C's per-band floors (a threshold change, hence a major).
+pub const SPEC_VERSION: &str = "2.0";
 
 /// Version of the metric definitions a report's numbers were computed under.
 ///
@@ -49,10 +50,12 @@ pub const SPEC_VERSION: &str = "1.2";
 ///   no `metric_version` field is version 1.
 /// - **2** (crate 1.2.0, spec 1.2): the denominator is the true source sample
 ///   bytes: `n_samples * bytes_per_sample` (2 for EDF, 3 for BDF).
+/// - **3** (crate 2.0.0, spec 2.0): CR as in 2, but tier N now carries tier C's
+///   per-band floors, so grades differ from versions 1 and 2.
 ///
 /// Numbers of different metric versions must never be ranked or compared; see
 /// [`report::check_comparable`].
-pub const METRIC_VERSION: u32 = 2;
+pub const METRIC_VERSION: u32 = 3;
 
 /// The metric version assumed for a report that does not carry one.
 pub const LEGACY_METRIC_VERSION: u32 = 1;
@@ -60,7 +63,7 @@ pub const LEGACY_METRIC_VERSION: u32 = 1;
 /// The major component of [`SPEC_VERSION`]. A grader accepts a manifest whose
 /// major is this or older, and refuses a newer major it does not implement
 /// (see the spec's version policy).
-pub const SPEC_MAJOR: u64 = 1;
+pub const SPEC_MAJOR: u64 = 2;
 
 /// Parse the major component of a `"MAJOR.MINOR"` spec-version string.
 pub fn spec_major(version: &str) -> Option<u64> {

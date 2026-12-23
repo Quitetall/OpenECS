@@ -5,6 +5,36 @@ independently of the `open-eeg-codec-standard` crate through 0.9.x; from 1.1 the
 crate carries the spec's version line. See [`OpenECS-v1.1.md`](OpenECS-v1.1.md)
 §11 for the version/stability policy.
 
+## 2.0 — 2026-12-23 (crate 2.0.0)
+
+**Tier N (Near-Lossless) now carries tier C's per-band floors. A major revision
+under §11 (a tier threshold changed); grades are not comparable across it.**
+
+- **The defect.** v1.x gave N no per-band floors, on the claim that a PRD of at most
+  5 % overall is already inside every clinical band floor. It is not. Global PRD is
+  energy-weighted: gamma holds about 1 % of the energy, so a 50 % gamma PRD adds only
+  0.5² × 0.01 = 0.25 % error energy, which is exactly 5 % global PRD. A codec could
+  grade N while failing C's per-band floors, a tier inversion.
+- **The fix.** N passes only if its global gate (R ≥ 0.99, PRD ≤ 5 %, CR ≥ 1.0) and
+  C's per-band floors (delta 0.5–4 Hz PRD ≤ 5 / R ≥ 0.98, theta ≤ 7 / 0.97, alpha
+  ≤ 8 / 0.96, beta ≤ 12 / 0.93, gamma 30–50 Hz ≤ 20 / 0.85) all pass. A failing band
+  appears in `violations` as for C ("gamma PRD 50.00% > 20.00%"). Bands that are not
+  measured are still not penalized (§2.2). Both tiers are built from one function in
+  `src/levels.rs`, so they cannot drift apart.
+- **Why 2.0 and not 1.3.** §11 reserves the major version for "any change to a tier
+  threshold"; adding floors to N is one. A v1.x grader would also accept a v2.0 report
+  as an additive minor, and so mix grades from two tier tables. `SPEC_MAJOR` is now 2,
+  so a v1 grader refuses a 2.0 submission. v1.2 stays frozen beside it.
+- **Comparability.** `metric_version` is now 3 (§9.1: it names the definitions the
+  numbers and grades were computed under). Reports of version 3 and of 1 or 2 are
+  refused by `check_comparable` and `ensure_comparable`. Any v1.x N grade must be
+  regraded: a codec that graded N may now grade C, M or A, or below floor.
+- **Files.** `SPEC/OpenECS-v2.0.md` is the new normative text; `SPEC/levels.json`
+  regenerated; `tests/golden/submission_v1.json` regenerated for the new versions;
+  `tests/spec_thresholds.rs` pins N's bands; new regression tests in `src/levels.rs`
+  and `tests/ecs_gate.rs`. `SPEC_VERSION` is `"2.0"`, `METRIC_VERSION` 3.
+- **Not changed:** the schema file names (`ecs-*-v1.json`) and every other threshold.
+
 ## 1.2 — 2026-12-14 (crate 1.2.0)
 
 **Fixes the compression-ratio denominator. No tier threshold changed.**

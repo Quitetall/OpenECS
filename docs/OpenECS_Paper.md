@@ -75,7 +75,7 @@ descending order of strictness:
 | Tier | Name | R ≥ | PRD ≤ | CR ≥ | Per-band |
 |------|------|-----|-------|------|----------|
 | **L** | Lossless | 1.0 (exact) | 0.0 (exact) | 0.8 | — |
-| **N** | Near-Lossless | 0.99 | 5.0% | 1.0 | — |
+| **N** | Near-Lossless | 0.99 | 5.0% | 1.0 | δθαβγ (as C) |
 | **C** | Clinical | 0.95 | 9.0% | 20.0 | δθαβγ |
 | **M** | Monitoring | 0.85 | 20.0% | 100.0 | δθαβγ |
 | **A** | Alerting | 0.70 | 40.0% | 200.0 | δθαβγ |
@@ -84,7 +84,9 @@ The **L** tier requires integer-domain bit-exact reconstruction (PRD
 exactly zero on the digital sample values) and does not apply the continuous PRD
 formula. The **N** tier is the strictest lossy grade: distortion is small enough
 that inter-rater clinical agreement is preserved, but losslessness is not
-guaranteed. Tiers **C**, **M**, and **A** additionally require each of the five
+guaranteed. It carries the same per-band floors as **C**, because global PRD is
+energy-weighted and a low-energy band (gamma holds about 1 % of the energy) can
+fail badly while the global PRD stays within 5 %. Tiers **N**, **C**, **M**, and **A** additionally require each of the five
 clinical frequency bands to meet their own per-band R and PRD floors, so a codec
 that achieves good global metrics but destroys delta-band morphology cannot
 claim Clinical compliance.

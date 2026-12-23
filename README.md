@@ -6,7 +6,7 @@
 Vendor-neutral benchmark standard for EEG signal compression. Grades **any codec in any language** against a hash-pinned corpus and produces a single reproducible compliance verdict.
 
 - **Crate:** `open-eeg-codec-standard` · **library:** `open_eeg_codec_standard` · **CLI:** `openecs`
-- **Spec:** [`SPEC/OpenECS-v1.2.md`](SPEC/OpenECS-v1.2.md) (normative; v1.0 and v1.1 kept frozen beside it) · [`STANDARD.md`](STANDARD.md) (narrative) · JSON schemas in `SPEC/schemas/`
+- **Spec:** [`SPEC/OpenECS-v2.0.md`](SPEC/OpenECS-v2.0.md) (normative; v1.0, v1.1 and v1.2 kept frozen beside it) · [`STANDARD.md`](STANDARD.md) (narrative) · JSON schemas in `SPEC/schemas/`
 - **No vendor data model:** the corpus identity is SHA-256 over a byte layout the spec fixes (§8.2); the crate has no git dependency
 
 ## Tiers
@@ -14,7 +14,7 @@ Vendor-neutral benchmark standard for EEG signal compression. Grades **any codec
 | Grade | Tier | Global gate | Per-band (δθαβγ) |
 |-------|------|-------------|-----------------|
 | `ECS-L` | Lossless | integer-domain PRD = 0 exactly, CR ≥ 0.8 | — |
-| `ECS-N` | Near-Lossless | R ≥ 0.99, PRD ≤ 5 %, CR ≥ 1.0 | — |
+| `ECS-N` | Near-Lossless | R ≥ 0.99, PRD ≤ 5 %, CR ≥ 1.0 | required (same floors as C) |
 | `ECS-C` | Clinical | R ≥ 0.95, PRD ≤ 9 %, CR ≥ 20 | required |
 | `ECS-M` | Monitoring | R ≥ 0.85, PRD ≤ 20 %, CR ≥ 100 | required |
 | `ECS-A` | Alerting | R ≥ 0.70, PRD ≤ 40 %, CR ≥ 200 | required |

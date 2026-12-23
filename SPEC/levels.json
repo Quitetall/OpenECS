@@ -1,5 +1,5 @@
 {
-  "crate_version": "1.2.0",
+  "crate_version": "2.0.0",
   "levels": [
     {
       "band_fidelity": {},
@@ -11,7 +11,48 @@
       "name": "Lossless"
     },
     {
-      "band_fidelity": {},
+      "band_fidelity": {
+        "alpha": {
+          "freq_range": [
+            8.0,
+            13.0
+          ],
+          "max_prd": 8.0,
+          "min_r": 0.96
+        },
+        "beta": {
+          "freq_range": [
+            13.0,
+            30.0
+          ],
+          "max_prd": 12.0,
+          "min_r": 0.93
+        },
+        "delta": {
+          "freq_range": [
+            0.5,
+            4.0
+          ],
+          "max_prd": 5.0,
+          "min_r": 0.98
+        },
+        "gamma": {
+          "freq_range": [
+            30.0,
+            50.0
+          ],
+          "max_prd": 20.0,
+          "min_r": 0.85
+        },
+        "theta": {
+          "freq_range": [
+            4.0,
+            8.0
+          ],
+          "max_prd": 7.0,
+          "min_r": 0.97
+        }
+      },
       "level": "N",
       "max_prd": 5.0,
       "max_snr_loss": 2.0,
