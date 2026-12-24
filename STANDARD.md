@@ -71,6 +71,12 @@ fidelity floors. The grade is the **highest tier the codec fully satisfies**
 | **A** | Alerting | R ≥ **0.70**, PRD ≤ **40.0 %**, CR ≥ **200.0** | δ θ α β γ (below) | Coarse, but events still detectable. |
 | **—** | below floor | fails even the A gate | — | Non-compliant. CLI exits non-zero. |
 
+The CR floors of C, M and A (20, 100, 200) were set under metric version 1,
+which overstated CR about 4x on EDF (Section 3, CR). Metric version 2 counts
+true source bytes and keeps the same floors, so each is about 4x stricter in
+true bytes than when it was set. That is deliberate: EEG compresses well, and
+the floors stay as they are.
+
 `max_snr_loss` is carried per tier in the table (L: 0.0, C: 3.0, M: 6.0,
 A: 10.0 dB) for documentation and reporting parity with the original spec,
 but it is **not gated** in this implementation — `snr_db` is measured and
